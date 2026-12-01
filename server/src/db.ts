@@ -1,15 +1,28 @@
-import dotenv from "dotenv";
 import mysql from "mysql2/promise";
-
-// Resolve the backend configuration from both src/ and compiled dist/.
-dotenv.config({ path: new URL("../.env", import.meta.url), quiet: true });
+import { config } from "./config.js";
 
 export const pool = mysql.createPool({
-  host: process.env.DB_HOST || "localhost",
-  port: Number(process.env.DB_PORT || 3306),
-  user: process.env.DB_USER || "root",
-  password: process.env.DB_PASSWORD,
-  database: process.env.DB_NAME || "impact_dashboard",
+  ...config.db,
   waitForConnections: true,
   connectionLimit: 10,
+  dateStrings: ["DATE"],
+  decimalNumbers: true,
 });
+
+/** Run `work` inside a transaction, rolling back on any error. */
+export async function withTransaction<T>(
+  work: (connection: mysql.PoolConnection) => Promise<T>
+): Promise<T> {
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const result = await work(connection);
+    await connection.commit();
+    return result;
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+}
