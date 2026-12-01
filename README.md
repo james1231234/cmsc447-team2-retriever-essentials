@@ -11,10 +11,9 @@ Create basic dashboard metrics and visualizations
 Begin project requirements and documentation
 
 ## Project Structure
-`frontend/`  - dashboard user interface
-- `backend/` - server side logic and APIs
+- `client/` - dashboard user interface (React + Vite)
+- `server/` - Express + MySQL API: auth & roles, data uploads, dashboard metrics, reports, user management (see `server/ReadMe.md`)
 - `data/` - synthetic/demo datasets used for development
-- `docs/` - project documentation, requirements, and diagrams
 
 ## Development Data
 
