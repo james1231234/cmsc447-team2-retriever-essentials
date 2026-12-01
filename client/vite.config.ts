@@ -34,6 +34,10 @@ react(),
       host: process.env.FIGMA_DEV_SERVER_HOST || '0.0.0.0',
       port: parseInt(process.env.PORT || '8443'),
       strictPort: true,
+      // Forward API calls to the Express backend (server/, port 3001).
+      proxy: {
+        '/api': process.env.VITE_API_PROXY || 'http://localhost:3001',
+      },
       watch: {
         ignored: [
           '**/.figma/**',
@@ -41,6 +45,9 @@ react(),
       },
     },
     preview: {
+      proxy: {
+        '/api': process.env.VITE_API_PROXY || 'http://localhost:3001',
+      },
       host: process.env.FIGMA_DEV_SERVER_HOST || '0.0.0.0',
       port: parseInt(process.env.PORT || '8443'),
     },

@@ -33,25 +33,21 @@ export default function Layout() {
     return () => document.removeEventListener("mousedown", handler)
   }, [])
 
-  const nav: { label: string icon: IconName path: string }[] = [
+  const nav: { label: string; icon: IconName; path: string }[] = [
     { label: "Overview", icon: "grid", path: "/dashboard" },
     { label: "Student engagement", icon: "students", path: "/dashboard" },
     { label: "Events", icon: "calendar", path: "/dashboard" },
   ]
 
-  const initials =
-    user?.name
-      .split(" ")
-      .map((part) => part[0])
-      .join("")
-      .slice(0, 2)
-      .toUpperCase() || "DU"
+  const initials = user?.initials || "?"
 
   const breadcrumb = isRetriever
     ? "Retriever Essentials"
     : isAdmin
       ? "User management"
-      : accountSection
+      : location.pathname === "/uploads"
+        ? "Data uploads"
+        : accountSection
         ? accountSection.replace("-", " ")
         : "Overview"
 
@@ -158,10 +154,20 @@ export default function Layout() {
           <p className="mb-3 mt-8 px-3 text-[10px] font-bold tracking-[.16em] text-white/35">
             MANAGE
           </p>
-          <button className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[13px] text-white/60 hover:bg-white/5 hover:text-white">
+          <button
+            onClick={() => {
+              navigate("/uploads")
+              setMenuOpen(false)
+            }}
+            className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[13px] transition ${
+              location.pathname === "/uploads"
+                ? "bg-white/10 font-semibold text-white"
+                : "text-white/60 hover:bg-white/5 hover:text-white"
+            }`}
+          >
             <Icon name="upload" /> Data uploads
           </button>
-          {user?.role === "Administrator" && (
+          {user?.permissions.includes("users:manage") && (
             <button
               onClick={() => {
                 navigate("/admin/users")
@@ -181,7 +187,12 @@ export default function Layout() {
           )}
         </div>
         <div className="border-t border-white/10 p-4">
-          <button className="mb-3 flex w-full items-center justify-center gap-2 rounded-lg border border-white/15 py-2.5 text-[13px] font-semibold text-white/70 hover:border-[#d4aa7d]/40 hover:bg-white/5 hover:text-[#d4aa7d] transition-colors">
+          <button
+            onClick={() => {
+              navigate("/account/help?topic=contact")
+              setMenuOpen(false)
+            }}
+            className="mb-3 flex w-full items-center justify-center gap-2 rounded-lg border border-white/15 py-2.5 text-[13px] font-semibold text-white/70 hover:border-[#d4aa7d]/40 hover:bg-white/5 hover:text-[#d4aa7d] transition-colors">
             <Icon name="mail" /> Contact Us
           </button>
           <div className="rounded-xl bg-white/[.06] p-4">
@@ -189,7 +200,13 @@ export default function Layout() {
             <p className="mt-1 text-[11px] leading-relaxed text-white/45">
               Review upload guidelines and accepted formats.
             </p>
-            <button className="mt-3 text-[11px] font-bold text-[#d4aa7d]">
+            <button
+              onClick={() => {
+                navigate("/account/help?topic=upload")
+                setMenuOpen(false)
+              }}
+              className="mt-3 text-[11px] font-bold text-[#d4aa7d]"
+            >
               View data guide →
             </button>
           </div>
@@ -320,8 +337,7 @@ export default function Layout() {
                   <div className="my-1.5 border-t border-black/6" />
                   <button
                     onClick={() => {
-                      logout()
-                      navigate("/")
+                      void logout().then(() => navigate("/"))
                     }}
                     className="flex w-full items-center gap-3 px-4 py-2 text-[13px] text-red-500 hover:bg-red-50 transition-colors"
                   >

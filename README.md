@@ -23,6 +23,20 @@ It contains no real UMBC student information, names, IDs, emails, or actual Retr
 
 The synthetic data is used only for Sprint 1 development, testing, and dashboard prototyping.
 
+## Running locally
+
+```bash
+git lfs pull                                   # demo dataset in /data
+cd server && cp .env.example .env              # set your MySQL user/password
+npm install && npm run db:setup && npm run dev # API on http://localhost:3001
+
+# second terminal
+cd client && pnpm install && pnpm dev          # app on http://localhost:8443
+```
+
+The frontend's dev server forwards `/api` to the backend on port 3001, so no CORS setup is needed.
+Sign in with one of the demo accounts listed in `server/ReadMe.md` (password `Retriever2026!`).
+
 ## Running with Docker
 
 ```bash
