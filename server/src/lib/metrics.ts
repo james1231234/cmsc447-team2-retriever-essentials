@@ -209,9 +209,15 @@ export async function retrieverEssentialsDashboard(range: DateRange) {
 
 // ---------- Division overview ----------
 
-async function enrollmentAsOf(date: string) {
+/**
+ * Enrollment for the latest term starting on or before `date`,
+ * or (with exact=true) for the term starting exactly on `date`.
+ */
+async function enrollmentAsOf(date: string, exact = false) {
   const term = await one(
-    "SELECT term, term_start FROM enrollment WHERE term_start <= ? ORDER BY term_start DESC LIMIT 1",
+    exact
+      ? "SELECT term, DATE_FORMAT(term_start, '%Y-%m-%d') AS term_start FROM enrollment WHERE term_start = ? LIMIT 1"
+      : "SELECT term, DATE_FORMAT(term_start, '%Y-%m-%d') AS term_start FROM enrollment WHERE term_start <= ? ORDER BY term_start DESC LIMIT 1",
     [date]
   );
   if (!term.term) return null;
@@ -226,7 +232,7 @@ async function enrollmentAsOf(date: string) {
       .sort((a, b) => (order.indexOf(a[0]) + 99) % 99 - (order.indexOf(b[0]) + 99) % 99)
       .map(([name, value]) => ({ name, value }))
   );
-  return { term: String(term.term), total: undergraduate + graduate, undergraduate, graduate, classYears };
+  return { term: String(term.term), termStart: String(term.term_start), total: undergraduate + graduate, undergraduate, graduate, classYears };
 }
 
 async function eventTotals(range: DateRange) {
@@ -241,7 +247,10 @@ async function eventTotals(range: DateRange) {
 export async function overviewDashboard(range: DateRange) {
   const prior = previousRange(range);
   const enrollment = await enrollmentAsOf(range.end);
-  const lastYear = await enrollmentAsOf(addDays(range.end, -365));
+  // Compare with the same term one year earlier (Fall 2026 vs. Fall 2025).
+  const lastYear = enrollment
+    ? await enrollmentAsOf(`${Number(enrollment.termStart.slice(0, 4)) - 1}${enrollment.termStart.slice(4)}`, true)
+    : null;
 
   const ev = await eventTotals(range);
   const evPrev = await eventTotals(prior);
@@ -278,6 +287,7 @@ export async function overviewDashboard(range: DateRange) {
     previousRange: prior,
     enrollment: enrollment && {
       ...enrollment,
+      termStart: undefined,
       change: lastYear ? pctChange(enrollment.total, lastYear.total) : null,
       undergraduateChange: lastYear ? pctChange(enrollment.undergraduate, lastYear.undergraduate) : null,
       graduateChange: lastYear ? pctChange(enrollment.graduate, lastYear.graduate) : null,
