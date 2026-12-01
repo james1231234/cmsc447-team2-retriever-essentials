@@ -1,5 +1,3 @@
--- Retriever Essentials Impact Dashboard schema (MySQL 8 / MariaDB 10.6+)
--- All data loaded by the seed script is synthetic. No real UMBC records.
 
 CREATE TABLE IF NOT EXISTS offices (
   id          INT AUTO_INCREMENT PRIMARY KEY,
