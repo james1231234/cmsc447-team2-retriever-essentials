@@ -3,7 +3,7 @@ import type { RowDataPacket } from "mysql2";
 import { pool } from "../db.js";
 import { rangeFromQuery, resolvePeriod, PERIODS } from "../lib/dates.js";
 import { asyncHandler } from "../lib/http.js";
-import { overviewDashboard, retrieverEssentialsDashboard } from "../lib/metrics.js";
+import { eventsDashboard, overviewDashboard, retrieverEssentialsDashboard } from "../lib/metrics.js";
 import { requireAuth, requirePermission } from "../middleware/auth.js";
 
 /**
@@ -29,6 +29,16 @@ dashboardRouter.get(
   "/retriever-essentials",
   asyncHandler(async (req, res) => {
     res.json(await retrieverEssentialsDashboard(rangeFromQuery(req.query)));
+  })
+);
+
+/** GET /api/dashboard/events?period=…&office=<code>&search=<text> — every event in the range. */
+dashboardRouter.get(
+  "/events",
+  asyncHandler(async (req, res) => {
+    const office = typeof req.query.office === "string" && req.query.office ? req.query.office.slice(0, 40) : undefined;
+    const search = typeof req.query.search === "string" && req.query.search.trim() ? req.query.search.trim().slice(0, 100) : undefined;
+    res.json(await eventsDashboard(rangeFromQuery(req.query), { office, search }));
   })
 );
 

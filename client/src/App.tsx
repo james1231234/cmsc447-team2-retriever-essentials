@@ -7,6 +7,8 @@ import AccountPage from "./pages/AccountPage"
 import AdminUsers from "./pages/AdminUsers"
 import AuthPage from "./pages/AuthPage"
 import Uploads from "./pages/Uploads"
+import Events from "./pages/Events"
+import StudentEngagement from "./pages/StudentEngagement"
 
 function FullPageMessage({ text }: { text: string }) {
   return (
@@ -48,6 +50,8 @@ const router = createBrowserRouter([
       { path: "/retriever-essentials", Component: RetrieverEssentials },
       { path: "/account/:section", Component: AccountPage },
       { path: "/uploads", Component: Uploads },
+      { path: "/events", Component: Events },
+      { path: "/student-engagement", Component: StudentEngagement },
       { path: "/admin/users", Component: AdminRoute },
     ],
   },

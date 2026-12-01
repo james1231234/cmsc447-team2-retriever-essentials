@@ -13,7 +13,6 @@ export default function Layout() {
   const location = useLocation()
   const { user, logout } = useAuth()
 
-  const isOverview = location.pathname === "/dashboard"
   const isRetriever = location.pathname === "/retriever-essentials"
   const isAdmin = location.pathname.startsWith("/admin")
   const accountSection = location.pathname.startsWith("/account/")
@@ -35,8 +34,8 @@ export default function Layout() {
 
   const nav: { label: string; icon: IconName; path: string }[] = [
     { label: "Overview", icon: "grid", path: "/dashboard" },
-    { label: "Student engagement", icon: "students", path: "/dashboard" },
-    { label: "Events", icon: "calendar", path: "/dashboard" },
+    { label: "Student engagement", icon: "students", path: "/student-engagement" },
+    { label: "Events", icon: "calendar", path: "/events" },
   ]
 
   const initials = user?.initials || "?"
@@ -47,6 +46,10 @@ export default function Layout() {
       ? "User management"
       : location.pathname === "/uploads"
         ? "Data uploads"
+        : location.pathname === "/events"
+          ? "Events"
+          : location.pathname === "/student-engagement"
+            ? "Student engagement"
         : accountSection
         ? accountSection.replace("-", " ")
         : "Overview"
@@ -93,7 +96,7 @@ export default function Layout() {
                   setMenuOpen(false)
                 }}
                 className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[13px] transition ${
-                  item.label === "Overview" && isOverview
+                  location.pathname === item.path
                     ? "bg-white/10 font-semibold text-white"
                     : "text-white/60 hover:bg-white/5 hover:text-white"
                 }`}
