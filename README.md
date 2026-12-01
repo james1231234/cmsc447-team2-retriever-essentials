@@ -22,3 +22,15 @@ The dataset currently used in development is synthetic/demo data.
 It contains no real UMBC student information, names, IDs, emails, or actual Retriever Essentials service statistics.
 
 The synthetic data is used only for Sprint 1 development, testing, and dashboard prototyping.
+
+## Running with Docker
+
+```bash
+git lfs pull                 # demo dataset in /data
+cp .env.example .env         # set the MySQL passwords
+docker compose up --build    # MySQL + API on http://localhost:3001
+```
+
+The server container creates the tables and loads the synthetic demo data on first start.
+Demo logins and the full API reference are in `server/ReadMe.md`.
+To run without Docker, see `server/ReadMe.md`.
