@@ -1,120 +1,101 @@
 import {
   createContext,
+  useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type ReactNode,
 } from "react"
+import {
+  UNAUTHORIZED_EVENT,
+  api,
+  getToken,
+  setToken,
+  type AuthResponse,
+  type Permission,
+  type User,
+  type UserRole,
+} from "../lib/api"
 
-export type UserRole = "User" | "Viewer" | "Leadership" | "Administrator"
-
-export interface DemoUser {
-  name: string
-  email: string
-  role: UserRole
-}
+export type { User, UserRole }
 
 interface AuthContextValue {
-  user: DemoUser | null
-  login: (email: string, remember: boolean) => void
-  loginWithMyUmbc: () => void
-  createAccount: (user: DemoUser, remember: boolean) => void
-  logout: () => void
+  user: User | null
+  /** True while we check a saved token on page load. */
+  checking: boolean
+  login: (email: string, password: string, remember: boolean) => Promise<void>
+  loginWithMyUmbc: (email: string, remember: boolean) => Promise<void>
+  createAccount: (
+    account: { name: string; email: string; password: string; role: UserRole },
+    remember: boolean,
+  ) => Promise<void>
+  logout: () => Promise<void>
+  refreshUser: () => Promise<void>
+  setUser: (user: User) => void
+  can: (permission: Permission) => boolean
 }
-
-const SESSION_KEY = "division-impact-demo-user"
-const ACCOUNT_KEY = "division-impact-demo-accounts"
 
 const AuthContext = createContext<AuthContextValue | null>(null)
 
-function readStoredUser() {
-  try {
-    const value = localStorage.getItem(SESSION_KEY)
-    return value ? JSON.parse(value) as DemoUser : null
-  } catch {
-    return null
-  }
-}
-
-function displayNameFromEmail(email: string) {
-  const localPart = email.split("@")[0] || "Demo User"
-  return localPart
-    .split(/[._-]/)
-    .filter(Boolean)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ")
-}
-
-function findDemoAccount(email: string) {
-  try {
-    const accounts = JSON.parse(
-      localStorage.getItem(ACCOUNT_KEY) || "[]",
-    ) as DemoUser[]
-    return accounts.find(
-      (account) => account.email.toLowerCase() === email.toLowerCase(),
-    )
-  } catch {
-    return undefined
-  }
-}
-
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<DemoUser | null>(readStoredUser)
+  const [user, setUser] = useState<User | null>(null)
+  const [checking, setChecking] = useState(() => Boolean(getToken()))
 
-  const saveSession = (nextUser: DemoUser, remember: boolean) => {
-    setUser(nextUser)
-    if (remember) localStorage.setItem(SESSION_KEY, JSON.stringify(nextUser))
-    else localStorage.removeItem(SESSION_KEY)
-  }
+  const refreshUser = useCallback(async () => {
+    const { user } = await api<{ user: User }>("/api/auth/me")
+    setUser(user)
+  }, [])
 
-  const value = useMemo<AuthContextValue>(
-    () => ({
+  // Restore a saved session on load.
+  useEffect(() => {
+    if (!getToken()) return
+    refreshUser()
+      .catch(() => setToken(null))
+      .finally(() => setChecking(false))
+  }, [refreshUser])
+
+  // Any 401 from the API (expired/revoked session) signs the user out.
+  useEffect(() => {
+    const onUnauthorized = () => {
+      setToken(null)
+      setUser(null)
+    }
+    window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized)
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized)
+  }, [])
+
+  const value = useMemo<AuthContextValue>(() => {
+    const start = (res: AuthResponse, remember: boolean) => {
+      setToken(res.token, remember)
+      setUser(res.user)
+    }
+    return {
       user,
-      login: (email, remember) => {
-        const account = findDemoAccount(email)
-        saveSession(
-          account || {
-            name: displayNameFromEmail(email),
-            email,
-            role: "User",
-          },
-          remember,
-        )
+      checking,
+      login: async (email, password, remember) => {
+        start(await api<AuthResponse>("/api/auth/login", { body: { email, password, remember } }), remember)
       },
-      loginWithMyUmbc: () =>
-        saveSession(
-          {
-            name: "myUMBC User",
-            email: "user@umbc.edu",
-            role: "User",
-          },
-          false,
-        ),
-      createAccount: (nextUser, remember) => {
+      loginWithMyUmbc: async (email, remember) => {
+        start(await api<AuthResponse>("/api/auth/myumbc", { body: { email, remember } }), remember)
+      },
+      createAccount: async (account, remember) => {
+        start(await api<AuthResponse>("/api/auth/register", { body: { ...account, remember } }), remember)
+      },
+      logout: async () => {
         try {
-          const accounts = JSON.parse(
-            localStorage.getItem(ACCOUNT_KEY) || "[]",
-          ) as DemoUser[]
-          const filtered = accounts.filter(
-            (account) =>
-              account.email.toLowerCase() !== nextUser.email.toLowerCase(),
-          )
-          localStorage.setItem(
-            ACCOUNT_KEY,
-            JSON.stringify([...filtered, nextUser]),
-          )
+          await api("/api/auth/logout", { method: "POST" })
         } catch {
-          // Account persistence is best-effort in this frontend-only demo.
+          // already signed out on the server
         }
-        saveSession(nextUser, remember)
-      },
-      logout: () => {
-        localStorage.removeItem(SESSION_KEY)
+        setToken(null)
         setUser(null)
       },
-    }),
-    [user],
-  )
+      refreshUser,
+      setUser,
+      can: (permission) => Boolean(user?.permissions.includes(permission)),
+    }
+  }, [user, checking, refreshUser])
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

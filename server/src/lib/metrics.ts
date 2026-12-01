@@ -209,9 +209,15 @@ export async function retrieverEssentialsDashboard(range: DateRange) {
 
 // ---------- Division overview ----------
 
-async function enrollmentAsOf(date: string) {
+/**
+ * Enrollment for the latest term starting on or before `date`,
+ * or (with exact=true) for the term starting exactly on `date`.
+ */
+async function enrollmentAsOf(date: string, exact = false) {
   const term = await one(
-    "SELECT term, term_start FROM enrollment WHERE term_start <= ? ORDER BY term_start DESC LIMIT 1",
+    exact
+      ? "SELECT term, DATE_FORMAT(term_start, '%Y-%m-%d') AS term_start FROM enrollment WHERE term_start = ? LIMIT 1"
+      : "SELECT term, DATE_FORMAT(term_start, '%Y-%m-%d') AS term_start FROM enrollment WHERE term_start <= ? ORDER BY term_start DESC LIMIT 1",
     [date]
   );
   if (!term.term) return null;
@@ -226,7 +232,7 @@ async function enrollmentAsOf(date: string) {
       .sort((a, b) => (order.indexOf(a[0]) + 99) % 99 - (order.indexOf(b[0]) + 99) % 99)
       .map(([name, value]) => ({ name, value }))
   );
-  return { term: String(term.term), total: undergraduate + graduate, undergraduate, graduate, classYears };
+  return { term: String(term.term), termStart: String(term.term_start), total: undergraduate + graduate, undergraduate, graduate, classYears };
 }
 
 async function eventTotals(range: DateRange) {
@@ -241,7 +247,10 @@ async function eventTotals(range: DateRange) {
 export async function overviewDashboard(range: DateRange) {
   const prior = previousRange(range);
   const enrollment = await enrollmentAsOf(range.end);
-  const lastYear = await enrollmentAsOf(addDays(range.end, -365));
+  // Compare with the same term one year earlier (Fall 2026 vs. Fall 2025).
+  const lastYear = enrollment
+    ? await enrollmentAsOf(`${Number(enrollment.termStart.slice(0, 4)) - 1}${enrollment.termStart.slice(4)}`, true)
+    : null;
 
   const ev = await eventTotals(range);
   const evPrev = await eventTotals(prior);
@@ -278,6 +287,7 @@ export async function overviewDashboard(range: DateRange) {
     previousRange: prior,
     enrollment: enrollment && {
       ...enrollment,
+      termStart: undefined,
       change: lastYear ? pctChange(enrollment.total, lastYear.total) : null,
       undergraduateChange: lastYear ? pctChange(enrollment.undergraduate, lastYear.undergraduate) : null,
       graduateChange: lastYear ? pctChange(enrollment.graduate, lastYear.graduate) : null,
@@ -303,5 +313,82 @@ export async function overviewDashboard(range: DateRange) {
     serviceRequests: await serviceRequestSummary(range),
     lastUpdated: await lastUpdated(),
     source: "synthetic demo data",
+  };
+}
+
+// ---------- Events page ----------
+
+export async function eventsDashboard(range: DateRange, filters: { office?: string; search?: string }) {
+  const where = ["e.event_date BETWEEN ? AND ?"];
+  const params: unknown[] = [range.start, range.end];
+  if (filters.office) {
+    where.push("o.code = ?");
+    params.push(filters.office);
+  }
+  if (filters.search) {
+    where.push("e.event_name LIKE ?");
+    params.push(`%${filters.search.replace(/[%_\\]/g, "\\$&")}%`);
+  }
+  const clause = where.join(" AND ");
+
+  const totals = await one(
+    `SELECT COUNT(*) AS events, COALESCE(SUM(e.attendance), 0) AS attendance,
+            AVG(e.attendance) AS avgAttendance,
+            AVG(CASE WHEN e.capacity > 0 THEN e.attendance / e.capacity END) AS rate
+     FROM events e JOIN offices o ON o.id = e.office_id WHERE ${clause}`,
+    params
+  );
+  const rows = await many(
+    `SELECT e.id, e.event_name AS name, o.name AS department, o.code AS officeCode,
+            DATE_FORMAT(e.event_date, '%Y-%m-%d') AS date, e.attendance, e.capacity,
+            CASE WHEN e.capacity > 0 THEN ROUND(e.attendance / e.capacity * 100) END AS percentage
+     FROM events e JOIN offices o ON o.id = e.office_id
+     WHERE ${clause} ORDER BY e.event_date DESC, e.id DESC LIMIT 500`,
+    params
+  );
+  const byOffice = withPercents(
+    (
+      await many(
+        `SELECT o.name AS name, SUM(e.attendance) AS value, COUNT(*) AS events
+         FROM events e JOIN offices o ON o.id = e.office_id
+         WHERE ${clause} GROUP BY o.name ORDER BY value DESC`,
+        params
+      )
+    ).map((r) => ({ name: String(r.name), value: num(r.value), events: num(r.events) }))
+  );
+  const { granularity, expr } = bucketExpr("e.event_date", range);
+  const trend = await many(
+    `SELECT ${expr} AS period, COUNT(*) AS events, SUM(e.attendance) AS attendance
+     FROM events e JOIN offices o ON o.id = e.office_id
+     WHERE ${clause} GROUP BY period ORDER BY period`,
+    params
+  );
+
+  return {
+    range,
+    filters,
+    totals: {
+      events: num(totals.events),
+      attendance: num(totals.attendance),
+      avgAttendance: totals.avgAttendance === null ? null : round(num(totals.avgAttendance)),
+      avgCapacityRate: totals.rate === null ? null : round(num(totals.rate) * 100),
+    },
+    byOffice,
+    trend: {
+      granularity,
+      points: trend.map((r) => ({ period: r.period, events: num(r.events), attendance: num(r.attendance) })),
+    },
+    events: rows.map((r) => ({
+      id: num(r.id),
+      name: String(r.name),
+      department: String(r.department),
+      officeCode: String(r.officeCode),
+      date: String(r.date),
+      attendance: num(r.attendance),
+      capacity: r.capacity === null ? null : num(r.capacity),
+      percentage: r.percentage === null ? null : num(r.percentage),
+    })),
+    truncated: rows.length === 500,
+    lastUpdated: await lastUpdated(),
   };
 }

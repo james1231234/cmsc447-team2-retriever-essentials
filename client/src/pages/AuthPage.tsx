@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router"
 import { Icon } from "../components/icons"
 import { useAuth, type UserRole } from "../context/AuthContext"
 
-const roles: { value: UserRole detail: string }[] = [
+const roles: { value: UserRole; detail: string }[] = [
   { value: "User", detail: "Upload data and generate reports." },
   { value: "Viewer", detail: "View dashboards and exported reports." },
   { value: "Leadership", detail: "Review division-wide trends and insights." },
@@ -18,32 +18,58 @@ export default function AuthPage({ mode }: { mode: "login" | "create" }) {
   const { login, loginWithMyUmbc, createAccount } = useAuth()
   const [role, setRole] = useState<UserRole>("User")
   const [remember, setRemember] = useState(false)
+  const [error, setError] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [email, setEmail] = useState("")
+
+  const run = async (action: () => Promise<void>) => {
+    setError("")
+    setBusy(true)
+    try {
+      await action()
+      navigate("/dashboard")
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong.")
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const submitLogin = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
-    login(String(data.get("email")), remember)
-    navigate("/dashboard")
+    void run(() => login(String(data.get("email")), String(data.get("password")), remember))
   }
 
   const submitAccount = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
-    createAccount(
-      {
-        name: `${data.get("firstName")} ${data.get("lastName")}`.trim(),
-        email: String(data.get("email")),
-        role,
-      },
-      true,
+    void run(() =>
+      createAccount(
+        {
+          name: `${data.get("firstName")} ${data.get("lastName")}`.trim(),
+          email: String(data.get("email")),
+          password: String(data.get("password")),
+          role,
+        },
+        true,
+      ),
     )
-    navigate("/dashboard")
   }
 
   const useMyUmbc = () => {
-    loginWithMyUmbc()
-    navigate("/dashboard")
+    if (!email.trim().toLowerCase().endsWith("@umbc.edu")) {
+      setError("Enter your @umbc.edu email above, then choose Log in with myUMBC.")
+      return
+    }
+    void run(() => loginWithMyUmbc(email.trim(), remember))
   }
+
+  const errorBox = error && (
+    <p role="alert" className="mt-6 rounded-lg border border-red-200 bg-red-50 px-3.5 py-3 text-xs font-semibold text-red-700">
+      {error}
+    </p>
+  )
 
   return (
     <main className="grid min-h-screen bg-[#f8f6f2] text-[#272727] lg:grid-cols-[1.05fr_.95fr]">
@@ -107,6 +133,7 @@ export default function AuthPage({ mode }: { mode: "login" | "create" }) {
               : "Set up a demo account and choose the access level you want to explore."}
           </p>
 
+          {errorBox}
           {mode === "login" ? (
             <>
               <form onSubmit={submitLogin} className="mt-8 space-y-5">
@@ -116,6 +143,9 @@ export default function AuthPage({ mode }: { mode: "login" | "create" }) {
                     required
                     name="email"
                     type="email"
+                    autoComplete="email"
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
                     placeholder="name@umbc.edu"
                     className="mt-2 w-full rounded-lg border border-black/15 bg-white px-3.5 py-3.5 text-xs font-normal outline-none transition placeholder:text-black/28 focus:border-[#272727] focus:ring-2 focus:ring-[#d4aa7d]/25"
                   />
@@ -142,13 +172,19 @@ export default function AuthPage({ mode }: { mode: "login" | "create" }) {
                   </label>
                   <button
                     type="button"
+                      onClick={() =>
+                      setError("Password resets aren't available in the demo. Ask an administrator to set a new password for you.")
+                    }
                     className="text-[11px] font-bold text-[#8a6a3a] hover:underline"
                   >
                     Forgot password?
                   </button>
                 </div>
-                <button className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#272727] px-4 py-3.5 text-xs font-bold text-white transition hover:bg-black/80">
-                  Log in <Icon name="chevron" size={15} />
+                <button
+                  disabled={busy}
+                  className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#272727] px-4 py-3.5 text-xs font-bold text-white transition hover:bg-black/80 disabled:opacity-50"
+                >
+                  {busy ? "Signing in…" : "Log in"} <Icon name="chevron" size={15} />
                 </button>
               </form>
               <div className="my-6 flex items-center gap-3">
@@ -160,6 +196,7 @@ export default function AuthPage({ mode }: { mode: "login" | "create" }) {
               </div>
               <button
                 onClick={useMyUmbc}
+                disabled={busy}
                 className="flex w-full items-center justify-center gap-3 rounded-lg border border-black/15 bg-white px-4 py-3.5 text-xs font-bold transition hover:border-black/30 hover:bg-black/[.02]"
               >
                 <span className="grid h-6 w-6 place-items-center rounded bg-[#f6c800] text-[9px] font-extrabold text-black">
@@ -248,8 +285,11 @@ export default function AuthPage({ mode }: { mode: "login" | "create" }) {
                   ))}
                 </div>
               </fieldset>
-              <button className="w-full rounded-lg bg-[#272727] px-4 py-3.5 text-xs font-bold text-white transition hover:bg-black/80">
-                Create account
+              <button
+                disabled={busy}
+                className="w-full rounded-lg bg-[#272727] px-4 py-3.5 text-xs font-bold text-white transition hover:bg-black/80 disabled:opacity-50"
+              >
+                {busy ? "Creating account…" : "Create account"}
               </button>
               <p className="text-center text-xs text-black/48">
                 Already have an account?{" "}
@@ -263,7 +303,8 @@ export default function AuthPage({ mode }: { mode: "login" | "create" }) {
             </form>
           )}
           <p className="mt-10 text-center text-[9px] leading-relaxed text-black/30">
-            Demo environment · Account details are stored only in this browser.
+            Demo environment · synthetic data only. Demo logins: admin@umbc.edu,
+            leadership@umbc.edu, user@umbc.edu, viewer@umbc.edu · password Retriever2026!
           </p>
         </div>
       </section>

@@ -201,6 +201,30 @@ describe("dashboards", () => {
     assert.ok(res.data.events.top[0].attendance >= res.data.events.top.at(-1).attendance);
   });
 
+  test("enrollment compares with the same term a year earlier for every preset", async () => {
+    const token = await login("viewer@umbc.edu");
+    for (const range of ["start=2026-08-01&end=2027-07-31", "start=2026-08-15&end=2026-12-31", "start=2026-11-02&end=2026-12-01"]) {
+      const res = await api(`/api/dashboard/overview?${range}`, { token });
+      assert.equal(res.data.enrollment.term, "Fall 2026", range);
+      assert.equal(res.data.enrollment.comparedTo, "Fall 2025", range);
+    }
+    const spring = await api("/api/dashboard/overview?start=2026-01-01&end=2026-05-31", { token });
+    assert.equal(spring.data.enrollment.term, "Spring 2026");
+    assert.equal(spring.data.enrollment.comparedTo, null, "no Spring 2025 data, so no comparison");
+  });
+
+  test("events page lists every event and filters by office and name", async () => {
+    const token = await login("viewer@umbc.edu");
+    const all = await api("/api/dashboard/events?start=2026-08-15&end=2026-12-31", { token });
+    assert.equal(all.status, 200);
+    assert.equal(all.data.events.length, all.data.totals.events);
+    assert.equal(all.data.totals.attendance, all.data.events.reduce((s: number, e: any) => s + e.attendance, 0));
+    const campus = await api("/api/dashboard/events?start=2026-08-15&end=2026-12-31&office=campus_life", { token });
+    assert.ok(campus.data.events.length > 0 && campus.data.events.every((e: any) => e.officeCode === "campus_life"));
+    const fair = await api("/api/dashboard/events?start=2026-08-15&end=2026-12-31&search=fair", { token });
+    assert.ok(fair.data.events.every((e: any) => /fair/i.test(e.name)));
+  });
+
   test("bad ranges are rejected", async () => {
     const token = await login("viewer@umbc.edu");
     assert.equal((await api("/api/dashboard/overview?start=2026-05-01&end=2026-01-01", { token })).status, 400);
